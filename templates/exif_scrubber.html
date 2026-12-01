@@ -26,7 +26,7 @@
     border-radius: 8px;
     padding: 0.75rem 1rem;
   }
-  .exif-item img { width: 64px; height: 64px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
+  .exif-item img, .exif-item video { width: 64px; height: 64px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
   .exif-item .info { flex: 1; min-width: 0; }
   .exif-item .info .name { font-weight: 600; word-break: break-all; }
   .exif-item .info .status { font-size: 0.85rem; color: var(--text-secondary); }
@@ -55,22 +55,23 @@
   <h1>EXIF Scrubber</h1>
   <p class="sub">
     Strip EXIF/metadata (camera model, GPS location, timestamps, etc.) from
-    photos. Everything runs in your browser &mdash; images are never
+    photos and videos. Everything runs in your browser &mdash; files are never
     uploaded anywhere. Original resolution and quality are preserved.
   </p>
 
   <label class="exif-drop" id="dropZone">
-    <div>Click or drop images here (JPEG, PNG, WebP — multiple allowed)</div>
-    <input type="file" id="fileInput" accept="image/*" multiple>
+    <div>Click or drop images or videos here (JPEG, PNG, WebP, MP4, MOV — multiple allowed)</div>
+    <input type="file" id="fileInput" accept="image/*,video/mp4,video/quicktime,.mp4,.m4v,.mov" multiple>
   </label>
 
   <div class="exif-actions" id="actions" style="display:none;">
-    <button id="downloadAll">Download all scrubbed images</button>
+    <button id="downloadAll">Download all scrubbed files</button>
   </div>
 
   <div class="exif-list" id="list"></div>
 </div>
 
+<script src="/static/js/exif_scrub_formats.js"></script>
 <script>
 const dropZone = document.getElementById('dropZone');
 const fileInput = document.getElementById('fileInput');
@@ -87,15 +88,23 @@ dropZone.addEventListener('drop', e => {
 });
 fileInput.addEventListener('change', () => handleFiles(fileInput.files));
 
+const extOf = name => (name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+const isWebp = f => f.type === 'image/webp' || extOf(f.name) === '.webp';
+const isVideo = f => ['video/mp4', 'video/quicktime'].includes(f.type) || ['.mp4', '.m4v', '.mov'].includes(extOf(f.name));
+
 function handleFiles(fileList) {
-  const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
-  files.forEach(scrubFile);
+  Array.from(fileList).forEach(f => {
+    if (isWebp(f)) scrubBytes(f, scrubWebp, false);
+    else if (isVideo(f)) scrubBytes(f, scrubMp4, true);
+    else if (f.type.startsWith('image/')) scrubFile(f);
+  });
 }
 
-function scrubFile(file) {
+function addItem(file, video) {
   const item = document.createElement('div');
   item.className = 'exif-item';
-  const thumb = document.createElement('img');
+  const thumb = document.createElement(video ? 'video' : 'img');
+  if (video) { thumb.muted = true; thumb.preload = 'metadata'; }
   const info = document.createElement('div');
   info.className = 'info';
   const name = document.createElement('div');
@@ -109,7 +118,42 @@ function scrubFile(file) {
   item.appendChild(thumb);
   item.appendChild(info);
   list.appendChild(item);
+  return { item, thumb, status };
+}
 
+function addDownload(item, blob, outName) {
+  const dlUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.className = 'dl';
+  link.href = dlUrl;
+  link.download = outName;
+  link.textContent = 'Download';
+  item.appendChild(link);
+  results.push({ url: dlUrl, name: outName });
+  actions.style.display = 'flex';
+  return dlUrl;
+}
+
+// WebP and MP4/MOV: edit the file's bytes directly (see exif_scrub_formats.js),
+// so nothing is re-encoded and WebP animation survives.
+async function scrubBytes(file, scrub, video) {
+  const { item, thumb, status } = addItem(file, video);
+  try {
+    const { blob, removed } = await scrub(file);
+    const dotIdx = file.name.lastIndexOf('.');
+    const outName = dotIdx > 0
+      ? file.name.slice(0, dotIdx) + '-scrubbed' + file.name.slice(dotIdx)
+      : file.name + '-scrubbed';
+    thumb.src = addDownload(item, blob, outName);
+    const what = removed.length ? 'removed ' + removed.join(', ') : 'no metadata found';
+    status.textContent = `Done — ${(blob.size / 1024).toFixed(0)} KB, lossless, ${what}`;
+  } catch (err) {
+    status.textContent = 'Failed: ' + err.message;
+  }
+}
+
+function scrubFile(file) {
+  const { item, thumb, status } = addItem(file, false);
   const img = new Image();
   const objectUrl = URL.createObjectURL(file);
   img.onload = () => {
@@ -121,31 +165,20 @@ function scrubFile(file) {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(img, 0, 0);
 
-    const outType = (file.type === 'image/jpeg' || file.type === 'image/webp') ? file.type : 'image/png';
+    const outType = file.type === 'image/jpeg' ? file.type : 'image/png';
     canvas.toBlob(blob => {
       URL.revokeObjectURL(objectUrl);
       if (!blob) {
         status.textContent = 'Failed to process.';
         return;
       }
-      const dlUrl = URL.createObjectURL(blob);
-      thumb.src = dlUrl;
       const dotIdx = file.name.lastIndexOf('.');
-      const ext = outType === 'image/png' ? '.png' : (outType === 'image/webp' ? '.webp' : '.jpg');
+      const ext = outType === 'image/png' ? '.png' : '.jpg';
       const base = dotIdx > 0 ? file.name.slice(0, dotIdx) : file.name;
       const outName = base + '-scrubbed' + ext;
 
+      thumb.src = addDownload(item, blob, outName);
       status.textContent = `Done — ${(blob.size / 1024).toFixed(0)} KB, metadata stripped`;
-
-      const link = document.createElement('a');
-      link.className = 'dl';
-      link.href = dlUrl;
-      link.download = outName;
-      link.textContent = 'Download';
-      item.appendChild(link);
-
-      results.push({ url: dlUrl, name: outName });
-      actions.style.display = 'flex';
     }, outType, 1.0);
   };
   img.onerror = () => { status.textContent = 'Failed to load image.'; };
