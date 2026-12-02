@@ -12,6 +12,13 @@ use syntect::parsing::SyntaxSet;
 
 const TTL_SECS: u64 = 30 * 24 * 3600; // 30 days
 const ID_LEN: usize = 6;
+/// Pastes are held in memory for their whole TTL, so cap how many exist.
+const MAX_PASTES: usize = 10_000;
+
+pub enum CreateError {
+    Full,
+    Io(String),
+}
 /// Unambiguous, single-case charset: no 0/O, 1/I/L confusion.
 const ID_CHARS: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
@@ -140,10 +147,13 @@ impl DoggyPastebinManager {
         })
     }
 
-    pub async fn create_paste(&self, content: String, language: String) -> Result<String, String> {
+    pub async fn create_paste(&self, content: String, language: String) -> Result<String, CreateError> {
         // Generate a short id, retrying on the (very unlikely) collision.
         let id = {
             let pastes = self.pastes.read().await;
+            if pastes.len() >= MAX_PASTES {
+                return Err(CreateError::Full);
+            }
             loop {
                 let candidate = generate_short_id();
                 if !pastes.contains_key(&candidate) {
@@ -156,7 +166,7 @@ impl DoggyPastebinManager {
 
         fs::write(&file_path, encode(&language, &content))
             .await
-            .map_err(|e| format!("Failed to write paste: {}", e))?;
+            .map_err(|e| CreateError::Io(format!("Failed to write paste: {}", e)))?;
 
         {
             let mut pastes = self.pastes.write().await;

@@ -23,6 +23,17 @@ use tera::Context;
 use tokio::fs::File;
 use tokio_util::io::ReaderStream;
 
+/// Reserve one of the site-wide heavy-job slots (ffmpeg / ImageMagick) before
+/// reading the upload, so a burst of requests can't spawn unbounded processes
+/// or buffer unbounded uploads in memory.
+fn acquire_heavy_job(state: &AppState) -> Result<tokio::sync::OwnedSemaphorePermit, AppError> {
+    state
+        .heavy_jobs
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| AppError::Busy("Server is busy processing other jobs, please try again in a minute"))
+}
+
 /// Add honeypot URLs to template context
 fn add_honeypot_urls(context: &mut Context) {
     let urls = markov::generate_honeypot_urls(10);
@@ -31,7 +42,7 @@ fn add_honeypot_urls(context: &mut Context) {
 
 /// Home page handler - shows about-me page
 pub async fn index(State(state): State<Arc<AppState>>) -> Result<Html<String>, AppError> {
-    let processor = MarkdownProcessor::new();
+    let processor = MarkdownProcessor::shared();
     let pages = processor.load_all_pages()?;
 
     let page = pages
@@ -55,7 +66,7 @@ pub async fn index(State(state): State<Arc<AppState>>) -> Result<Html<String>, A
 
 /// Blog page handler - shows recent posts
 pub async fn blog(State(state): State<Arc<AppState>>) -> Result<Html<String>, AppError> {
-    let processor = MarkdownProcessor::new();
+    let processor = MarkdownProcessor::shared();
     let posts = processor.load_all_posts()?;
 
     let mut context = Context::new();
@@ -73,7 +84,7 @@ pub async fn blog(State(state): State<Arc<AppState>>) -> Result<Html<String>, Ap
 
 /// Posts list page handler
 pub async fn posts_list(State(state): State<Arc<AppState>>) -> Result<Html<String>, AppError> {
-    let processor = MarkdownProcessor::new();
+    let processor = MarkdownProcessor::shared();
     let posts = processor.load_all_posts()?;
 
     let mut context = Context::new();
@@ -94,7 +105,7 @@ pub async fn post_detail(
     Path(slug): Path<String>,
     State(state): State<Arc<AppState>>,
 ) -> Result<Html<String>, AppError> {
-    let processor = MarkdownProcessor::new();
+    let processor = MarkdownProcessor::shared();
     let posts = processor.load_all_posts()?;
 
     let post = posts
@@ -120,7 +131,7 @@ pub async fn page_detail(
     Path(slug): Path<String>,
     State(state): State<Arc<AppState>>,
 ) -> Result<Html<String>, AppError> {
-    let processor = MarkdownProcessor::new();
+    let processor = MarkdownProcessor::shared();
     let pages = processor.load_all_pages()?;
 
     let page = pages
@@ -143,7 +154,7 @@ pub async fn page_detail(
 
 /// RSS feed handler
 pub async fn rss_feed() -> Result<Response, AppError> {
-    let processor = MarkdownProcessor::new();
+    let processor = MarkdownProcessor::shared();
     let posts = processor.load_all_posts()?;
 
     let rss_xml = rss::generate_feed(&posts)?;
@@ -172,7 +183,7 @@ pub async fn robots_txt() -> Result<Response, AppError> {
 
 /// Search index JSON handler for client-side search
 pub async fn search_index() -> Result<Json<Vec<SearchEntry>>, AppError> {
-    let processor = MarkdownProcessor::new();
+    let processor = MarkdownProcessor::shared();
     let posts = processor.load_all_posts()?;
     let pages = processor.load_all_pages()?;
 
@@ -188,7 +199,7 @@ pub async fn tag_detail(
     Path(tag): Path<String>,
     State(state): State<Arc<AppState>>,
 ) -> Result<Html<String>, AppError> {
-    let processor = MarkdownProcessor::new();
+    let processor = MarkdownProcessor::shared();
     let all_posts = processor.load_all_posts()?;
 
     // Filter posts that have this tag
@@ -215,6 +226,9 @@ pub async fn tag_detail(
 #[derive(Debug)]
 pub enum AppError {
     NotFound,
+    BadRequest(String),
+    /// Server-side capacity limit reached; client should retry later.
+    Busy(&'static str),
     TemplateError(String),
     InternalError(anyhow::Error),
 }
@@ -229,6 +243,8 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             AppError::NotFound => (StatusCode::NOT_FOUND, "Not found".to_string()),
+            AppError::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg),
+            AppError::Busy(msg) => (StatusCode::SERVICE_UNAVAILABLE, msg.to_string()),
             AppError::TemplateError(ref e) => {
                 tracing::error!("Template error: {:#?}", e);
                 (StatusCode::INTERNAL_SERVER_ERROR, format!("Template error: {}", e))
@@ -310,6 +326,10 @@ pub async fn start_timer(
         )));
     }
 
+    if state.timer_manager.active_timer_count().await >= MAX_ACTIVE_TIMERS {
+        return Err(AppError::Busy("Too many active timers, please try again later"));
+    }
+
     let timer_id = state
         .timer_manager
         .start_timer(request.duration_seconds)
@@ -320,6 +340,8 @@ pub async fn start_timer(
         duration_seconds: request.duration_seconds,
     }))
 }
+
+const MAX_ACTIVE_TIMERS: usize = 10_000;
 
 /// Cancel a running timer
 #[utoipa::path(
@@ -492,6 +514,8 @@ pub async fn aa_search_page(State(state): State<Arc<AppState>>) -> Result<Html<S
     Ok(Html(html))
 }
 
+const MAX_SEARCH_QUERY_LEN: usize = 256;
+
 #[derive(Deserialize)]
 pub struct AaSearchParams {
     q: String,
@@ -501,6 +525,9 @@ pub async fn aa_search_query(
     State(state): State<Arc<AppState>>,
     Query(params): Query<AaSearchParams>,
 ) -> Json<Vec<AaHit>> {
+    if params.q.len() > MAX_SEARCH_QUERY_LEN {
+        return Json(Vec::new());
+    }
     Json(state.aa_search_manager.search(&params.q))
 }
 
@@ -572,6 +599,9 @@ pub async fn saa_search_query(
     State(state): State<Arc<AppState>>,
     Query(params): Query<SaaSearchParams>,
 ) -> Json<Vec<SaaHit>> {
+    if params.q.len() > MAX_SEARCH_QUERY_LEN {
+        return Json(Vec::new());
+    }
     Json(state.saa_search_manager.search(&params.q))
 }
 
@@ -647,6 +677,7 @@ pub async fn convert_mp4_to_mp3(
     State(state): State<Arc<AppState>>,
     mut multipart: Multipart,
 ) -> Result<Json<ConvertResponse>, AppError> {
+    let _permit = acquire_heavy_job(&state)?;
     let mut file_data: Option<Vec<u8>> = None;
     let mut bitrate = "192".to_string();
 
@@ -776,6 +807,7 @@ pub async fn generate_twitch_icons(
     State(state): State<Arc<AppState>>,
     mut multipart: Multipart,
 ) -> Result<Json<IconGenResponse>, AppError> {
+    let _permit = acquire_heavy_job(&state)?;
     let mut images: Vec<(String, Vec<u8>)> = Vec::new();
     let mut sizes: Vec<u32> = Vec::new();
 
@@ -911,6 +943,7 @@ pub async fn generate_twitch_emotes(
     State(state): State<Arc<AppState>>,
     mut multipart: Multipart,
 ) -> Result<Json<EmoteGenResponse>, AppError> {
+    let _permit = acquire_heavy_job(&state)?;
     let mut images: Vec<(String, Vec<u8>)> = Vec::new();
     let mut sizes: Vec<u32> = Vec::new();
 
@@ -1070,6 +1103,34 @@ pub async fn honeypot_config_api() -> Json<serde_json::Value> {
     }))
 }
 
+/// Upper bound on cached ipinfo lookups; the cache is reset when reached so a
+/// flood of distinct IPs can't grow it without bound.
+const IP_CACHE_MAX_ENTRIES: usize = 50_000;
+
+fn insert_capped(cache: &mut std::collections::HashMap<String, String>, ip: &str, value: String) {
+    if cache.len() >= IP_CACHE_MAX_ENTRIES {
+        cache.clear();
+    }
+    cache.insert(ip.to_string(), value);
+}
+
+/// Truncate to at most `max` bytes on a char boundary.
+fn truncate_utf8(mut s: String, max: usize) -> String {
+    if s.len() > max {
+        let mut end = max;
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        s.truncate(end);
+    }
+    s
+}
+
+/// Stored honeypot request data is capped so the hits table (and the JSON
+/// API that returns all of it) stays bounded.
+const HONEYPOT_MAX_HEADERS_BYTES: usize = 4 * 1024;
+const HONEYPOT_MAX_BODY_BYTES: usize = 2 * 1024;
+
 /// Look up an IP's country code via ipinfo.io, using an in-process cache so
 /// each unique IP is only ever fetched once per server lifetime.
 async fn lookup_country(
@@ -1099,7 +1160,7 @@ async fn lookup_country(
         Err(_) => String::new(),
     };
 
-    cache.write().await.insert(ip.to_string(), country.clone());
+    insert_capped(&mut *cache.write().await, ip, country.clone());
     country
 }
 
@@ -1130,7 +1191,7 @@ async fn lookup_org(
         Err(_) => String::new(),
     };
 
-    cache.write().await.insert(ip.to_string(), org.clone());
+    insert_capped(&mut *cache.write().await, ip, org.clone());
     org
 }
 
@@ -1171,7 +1232,10 @@ pub async fn markov_babble_honeypot(
         .iter()
         .filter_map(|(k, v)| v.to_str().ok().map(|s| (k.as_str().to_string(), s.to_string())))
         .collect();
-    let headers_json = serde_json::to_string(&headers_map).unwrap_or_default();
+    let headers_json = truncate_utf8(
+        serde_json::to_string(&headers_map).unwrap_or_default(),
+        HONEYPOT_MAX_HEADERS_BYTES,
+    );
 
     // Log hit — fire-and-forget, does not block the response
     let db            = state.honeypot_db.clone();
@@ -1193,6 +1257,21 @@ pub async fn markov_babble_honeypot(
         slug
     );
 
+    // Each response streams for ~17 minutes; cap how many run at once so a
+    // scraper swarm can't pin unbounded memory and tasks.
+    let Ok(permit) = state.honeypot_streams.clone().try_acquire_owned() else {
+        return Ok(StatusCode::SERVICE_UNAVAILABLE.into_response());
+    };
+
+    // Get stream speed multiplier from environment (default: 1.0)
+    let speed_multiplier = std::env::var("MARKOV_STREAM_SPEED_MULTIPLIER")
+        .ok()
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(1.0)
+        .max(0.1); // Minimum 0.1x to prevent division issues
+    // Sleep for 1 second / multiplier per ~10KB chunk to achieve ~10KB/s * multiplier rate
+    let tick = tokio::time::Duration::from_millis((1000.0 / speed_multiplier) as u64);
+
     // 1/100 chance of schizo-rng chaos mode
     if schizo_rng::should_trigger_chaos() {
         let chaos_mode = schizo_rng::ChaosMode::random();
@@ -1204,15 +1283,8 @@ pub async fn markov_babble_honeypot(
             slug
         );
 
-        // Get stream speed multiplier from environment (default: 1.0)
-        let speed_multiplier = std::env::var("MARKOV_STREAM_SPEED_MULTIPLIER")
-            .ok()
-            .and_then(|s| s.parse::<f64>().ok())
-            .unwrap_or(1.0)
-            .max(0.1); // Minimum 0.1x to prevent division issues
-
         // Stream the chaos slowly
-        let stream = futures::stream::unfold((chaos_data, 0, speed_multiplier), |(data, pos, multiplier)| async move {
+        let stream = futures::stream::unfold((chaos_data, 0, permit), move |(data, pos, permit)| async move {
             if pos >= data.len() {
                 return None;
             }
@@ -1221,10 +1293,9 @@ pub async fn markov_babble_honeypot(
             let end = std::cmp::min(pos + chunk_size, data.len());
             let chunk = data[pos..end].to_vec();
 
-            let sleep_duration_ms = (1000.0 / multiplier) as u64;
-            tokio::time::sleep(tokio::time::Duration::from_millis(sleep_duration_ms)).await;
+            tokio::time::sleep(tick).await;
 
-            Some((Ok::<_, std::io::Error>(chunk), (data, end, multiplier)))
+            Some((Ok::<_, std::io::Error>(chunk), (data, end, permit)))
         });
 
         let body = Body::from_stream(stream);
@@ -1237,74 +1308,57 @@ pub async fn markov_babble_honeypot(
         return Ok((headers, body).into_response());
     }
 
-    // Normal markov babble mode
-    // Generate ~10MB of markov text (approximately 1.5 million words)
-    let text = state.markov_generator.generate(&slug, 1_500_000);
+    // Normal markov babble mode: ~10MB of HTML, generated lazily ~10KB per
+    // tick so memory stays constant and CPU is spread over the stream.
+    const TOTAL_BYTES: usize = 10 * 1024 * 1024;
+    const WORDS_PER_CHUNK: usize = 1_500; // roughly 10KB of text
 
-    // Generate 10 more honeypot URLs to create a trap loop
-    let more_honeypot_urls = markov::generate_honeypot_urls(10);
-
-    // Process the text to convert embedded API URLs into clickable links
-    // Split by spaces and convert any /api/markov-babble/ URLs to <a> tags
-    let processed_text: String = text
-        .split_whitespace()
-        .map(|word| {
-            if word.starts_with("/api/markov-babble/") && word.ends_with("/gen") {
-                format!("<a href='{}'>{}</a>", word, word)
-            } else {
-                html_escape::encode_text(word).to_string()
+    let stream = futures::stream::unfold(
+        (state, slug, 0usize, permit),
+        move |(state, slug, sent, permit)| async move {
+            if sent >= TOTAL_BYTES {
+                return None;
             }
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
 
-    // Wrap in HTML with more honeypot links
-    let mut html =
-        String::from("<!DOCTYPE html><html><head><title>System Resource</title></head><body>");
-    html.push_str("<h1>Internal System Resource</h1>");
-    html.push_str("<div style='white-space: pre-wrap; font-family: monospace;'>");
-    html.push_str(&processed_text);
-    html.push_str("</div>");
-    html.push_str("<hr><h2>Related Resources</h2><ul>");
-    for url in more_honeypot_urls {
-        html.push_str(&format!(
-            "<li><a href='{}'>System Resource {}</a></li>",
-            url, url
-        ));
-    }
-    html.push_str("</ul></body></html>");
+            tokio::time::sleep(tick).await;
 
-    let bytes = html.as_bytes().to_vec();
+            let mut chunk = String::new();
+            let seed = if sent == 0 {
+                chunk.push_str("<!DOCTYPE html><html><head><title>System Resource</title></head><body>");
+                chunk.push_str("<h1>Internal System Resource</h1>");
+                chunk.push_str("<div style='white-space: pre-wrap; font-family: monospace;'>");
+                slug.as_str()
+            } else {
+                ""
+            };
 
-    tracing::info!(
-        "Generated {} bytes of honeypot HTML content with embedded trap links",
-        bytes.len()
+            // Convert embedded API URLs into clickable links to create a trap loop
+            let text = state.markov_generator.generate(seed, WORDS_PER_CHUNK);
+            for word in text.split_whitespace() {
+                if word.starts_with("/api/markov-babble/") && word.ends_with("/gen") {
+                    chunk.push_str(&format!("<a href='{}'>{}</a>", word, word));
+                } else {
+                    chunk.push_str(&html_escape::encode_text(word));
+                }
+                chunk.push(' ');
+            }
+
+            let sent = sent + chunk.len();
+            if sent >= TOTAL_BYTES {
+                // Wrap up with 10 more honeypot links
+                chunk.push_str("</div><hr><h2>Related Resources</h2><ul>");
+                for url in markov::generate_honeypot_urls(10) {
+                    chunk.push_str(&format!(
+                        "<li><a href='{}'>System Resource {}</a></li>",
+                        url, url
+                    ));
+                }
+                chunk.push_str("</ul></body></html>");
+            }
+
+            Some((Ok::<_, std::io::Error>(chunk.into_bytes()), (state, slug, sent, permit)))
+        },
     );
-
-    // Get stream speed multiplier from environment (default: 1.0)
-    let speed_multiplier = std::env::var("MARKOV_STREAM_SPEED_MULTIPLIER")
-        .ok()
-        .and_then(|s| s.parse::<f64>().ok())
-        .unwrap_or(1.0)
-        .max(0.1); // Minimum 0.1x to prevent division issues
-
-    // Create a slow-streaming body
-    let stream = futures::stream::unfold((bytes, 0, speed_multiplier), |(data, pos, multiplier)| async move {
-        if pos >= data.len() {
-            return None;
-        }
-
-        // Send 10KB chunks
-        let chunk_size = 10 * 1024; // 10KB
-        let end = std::cmp::min(pos + chunk_size, data.len());
-        let chunk = data[pos..end].to_vec();
-
-        // Sleep for 1 second / multiplier to achieve ~10KB/s * multiplier rate
-        let sleep_duration_ms = (1000.0 / multiplier) as u64;
-        tokio::time::sleep(tokio::time::Duration::from_millis(sleep_duration_ms)).await;
-
-        Some((Ok::<_, std::io::Error>(chunk), (data, end, multiplier)))
-    });
 
     let body = Body::from_stream(stream);
 
@@ -1338,11 +1392,17 @@ pub async fn catch_all_honeypot(
         .iter()
         .filter_map(|(k, v)| v.to_str().ok().map(|s| (k.as_str().to_string(), s.to_string())))
         .collect();
-    let headers_json = serde_json::to_string(&headers_map).unwrap_or_default();
+    let headers_json = truncate_utf8(
+        serde_json::to_string(&headers_map).unwrap_or_default(),
+        HONEYPOT_MAX_HEADERS_BYTES,
+    );
 
     // Read up to 64 KB of body; silently truncate anything larger.
     let body_bytes = axum::body::to_bytes(body, 64 * 1024).await.unwrap_or_default();
-    let body_str = String::from_utf8_lossy(&body_bytes).into_owned();
+    let body_str = truncate_utf8(
+        String::from_utf8_lossy(&body_bytes).into_owned(),
+        HONEYPOT_MAX_BODY_BYTES,
+    );
 
     tracing::warn!("Catch-all honeypot hit: {} from {}", slug, ip);
 
@@ -1384,40 +1444,38 @@ pub async fn dogbox_lite_upload(
     State(state): State<Arc<AppState>>,
     mut multipart: Multipart,
 ) -> Result<axum::Json<serde_json::Value>, AppError> {
-    let mut file_data: Option<Vec<u8>> = None;
-    let mut original_filename = "upload".to_string();
-    let mut content_type = "application/octet-stream".to_string();
-
     while let Some(field) = multipart
         .next_field()
         .await
         .map_err(|e| AppError::InternalError(anyhow::anyhow!("Multipart error: {}", e)))?
     {
-        if field.name() == Some("file") {
-            if let Some(fname) = field.file_name() {
-                original_filename = fname.to_string();
-            }
-            if let Some(ct) = field.content_type() {
-                content_type = ct.to_string();
-            }
-            let data = field
-                .bytes()
-                .await
-                .map_err(|e| AppError::InternalError(anyhow::anyhow!("Read error: {}", e)))?;
-            file_data = Some(data.to_vec());
+        if field.name() != Some("file") {
+            continue;
         }
+        let original_filename = field.file_name().unwrap_or("upload").to_string();
+        let content_type = field
+            .content_type()
+            .unwrap_or("application/octet-stream")
+            .to_string();
+
+        // Stream straight to disk instead of buffering up to 5GB in memory.
+        let guid = state
+            .dogbox_lite_manager
+            .store_stream(field, original_filename, content_type)
+            .await
+            .map_err(|e| match e {
+                crate::dogbox_lite::StoreError::QuotaExceeded => {
+                    AppError::Busy("Dogbox storage is full, please try again later")
+                }
+                crate::dogbox_lite::StoreError::Other(e) => {
+                    AppError::InternalError(anyhow::anyhow!("Storage error: {}", e))
+                }
+            })?;
+
+        return Ok(axum::Json(serde_json::json!({ "guid": guid.to_string() })));
     }
 
-    let data = file_data
-        .ok_or_else(|| AppError::InternalError(anyhow::anyhow!("No file provided")))?;
-
-    let guid = state
-        .dogbox_lite_manager
-        .store_file(data, original_filename, content_type)
-        .await
-        .map_err(|e| AppError::InternalError(anyhow::anyhow!("Storage error: {}", e)))?;
-
-    Ok(axum::Json(serde_json::json!({ "guid": guid.to_string() })))
+    Err(AppError::BadRequest("No file provided".to_string()))
 }
 
 /// Download a file by GUID
@@ -1495,6 +1553,8 @@ pub async fn doggypastebin_browse(
     Ok(Html(html))
 }
 
+const MAX_PASTE_BYTES: usize = 512 * 1024;
+
 /// Create a paste; returns a JSON object with the paste ID
 pub async fn doggypastebin_create(
     State(state): State<Arc<AppState>>,
@@ -1505,12 +1565,25 @@ pub async fn doggypastebin_create(
             "Paste content cannot be empty"
         )));
     }
+    if req.content.len() > MAX_PASTE_BYTES {
+        return Err(AppError::BadRequest(format!(
+            "Paste too large (max {} KB)",
+            MAX_PASTE_BYTES / 1024
+        )));
+    }
 
     let id = state
         .doggypastebin_manager
         .create_paste(req.content, req.language)
         .await
-        .map_err(|e| AppError::InternalError(anyhow::anyhow!("Storage error: {}", e)))?;
+        .map_err(|e| match e {
+            crate::doggypastebin::CreateError::Full => {
+                AppError::Busy("Pastebin is full, please try again later")
+            }
+            crate::doggypastebin::CreateError::Io(e) => {
+                AppError::InternalError(anyhow::anyhow!("Storage error: {}", e))
+            }
+        })?;
 
     Ok(Json(CreatePasteResponse { id }))
 }

@@ -32,6 +32,13 @@ impl Default for MarkdownProcessor {
 }
 
 impl MarkdownProcessor {
+    /// Process-wide instance. Loading syntect's syntax and theme sets is
+    /// expensive, so do it once instead of on every request.
+    pub fn shared() -> &'static Self {
+        static SHARED: std::sync::OnceLock<MarkdownProcessor> = std::sync::OnceLock::new();
+        SHARED.get_or_init(Self::new)
+    }
+
     pub fn new() -> Self {
         Self {
             syntax_set: SyntaxSet::load_defaults_newlines(),

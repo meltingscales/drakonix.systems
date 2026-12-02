@@ -9,6 +9,7 @@ mod honeypot_db;
 mod markdown;
 mod markov;
 mod mc_status;
+mod rate_limit;
 mod models;
 mod rss;
 mod saa_search;
@@ -19,11 +20,14 @@ mod twitch_emote_gen;
 
 use axum::{
     extract::DefaultBodyLimit,
+    middleware,
     response::Redirect,
     routing::{get, post},
     Router,
 };
 use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
 use tower_http::{compression::CompressionLayer, services::{ServeDir, ServeFile}, trace::TraceLayer};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use utoipa::OpenApi;
@@ -179,7 +183,92 @@ async fn main() -> anyhow::Result<()> {
         country_cache,
         org_cache,
         mc_status_cache: mc_status::McStatusCache::new(),
+        heavy_jobs: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_HEAVY_JOBS)),
+        honeypot_streams: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_HONEYPOT_STREAMS)),
     });
+
+    let limiter = |name, max, secs| rate_limit::RateLimiter::new(name, max, Duration::from_secs(secs));
+    let limited = |router: Router<Arc<AppState>>, limiter: rate_limit::RateLimiter| {
+        router.route_layer(middleware::from_fn_with_state(limiter, rate_limit::rate_limit))
+    };
+
+    // Uploads, media jobs and content creation: expensive, so a tight per-IP budget.
+    let write_routes = Router::new()
+        .route(
+            "/api/convert/mp4-to-mp3",
+            post(handlers::convert_mp4_to_mp3).layer(DefaultBodyLimit::max(100 * 1024 * 1024)), // 100MB limit
+        )
+        .route(
+            "/api/twitch-icons/generate",
+            post(handlers::generate_twitch_icons).layer(DefaultBodyLimit::max(500 * 1024 * 1024)), // 500MB limit
+        )
+        .route(
+            "/api/twitch-emotes/generate",
+            post(handlers::generate_twitch_emotes).layer(DefaultBodyLimit::max(50 * 1024 * 1024)), // 50MB limit
+        )
+        // Dogbox Lite - temp file sharing (5GB, 24 hour TTL)
+        .route(
+            "/api/dogbox-lite/upload",
+            post(handlers::dogbox_lite_upload)
+                .layer(DefaultBodyLimit::max(5 * 1024 * 1024 * 1024)), // 5GB limit
+        )
+        .route(
+            "/api/doggypastebin/create",
+            post(handlers::doggypastebin_create),
+        );
+
+    // JSON APIs and downloads used by the service pages.
+    let api_routes = Router::new()
+        .route("/search.json", get(handlers::search_index))
+        .route("/api/timer/start", post(handlers::start_timer))
+        .route("/api/timer/:timer_id/cancel", post(handlers::cancel_timer))
+        .route("/api/timer/:timer_id/status", get(handlers::timer_status))
+        .route("/api/mc-status", get(handlers::mc_status_api))
+        .route("/api/aa/search", get(handlers::aa_search_query))
+        .route("/api/aa/page", get(handlers::aa_get_page))
+        .route("/api/aa/similar", get(handlers::aa_similar_words))
+        .route("/api/saa/search", get(handlers::saa_search_query))
+        .route("/api/saa/page", get(handlers::saa_get_page))
+        .route("/api/saa/similar", get(handlers::saa_similar_words))
+        .route(
+            "/api/convert/download/:file_id",
+            get(handlers::download_converted_file),
+        )
+        .route(
+            "/api/twitch-icons/download/:job_id",
+            get(handlers::download_twitch_icon_pack),
+        )
+        .route(
+            "/api/twitch-emotes/download/:job_id",
+            get(handlers::download_twitch_emote_pack),
+        )
+        .route(
+            "/api/dogbox-lite/download/:guid",
+            get(handlers::dogbox_lite_download),
+        )
+        .route(
+            "/api/doggypastebin/raw/:id",
+            get(handlers::doggypastebin_raw),
+        );
+
+    // Honeypot endpoint - slow markov babble to trap scrapers
+    let honeypot_routes = Router::new().route(
+        "/api/markov-babble/:slug/gen",
+        get(handlers::markov_babble_honeypot),
+    );
+
+    // Honeypot dashboard + JSON API (large responses)
+    let honeypot_dashboard_routes = Router::new()
+        .route(
+            "/services/honeypot-dummies",
+            get(handlers::honeypot_dummies_dashboard),
+        )
+        .route(
+            "/services/honeypot-dummies-map-timeline",
+            get(handlers::honeypot_map_timeline_dashboard),
+        )
+        .route("/api/honeypot/hits",   get(handlers::honeypot_hits_api))
+        .route("/api/honeypot/config", get(handlers::honeypot_config_api));
 
     // Build the application router
     let app = Router::new()
@@ -192,24 +281,14 @@ async fn main() -> anyhow::Result<()> {
         .route("/tags/:tag", get(handlers::tag_detail))
         .route("/rss.xml", get(handlers::rss_feed))
         .route("/robots.txt", get(handlers::robots_txt))
-        .route("/search.json", get(handlers::search_index))
         // Services index
         .route("/services", get(handlers::services_index))
         .route("/animal-shelter-services", get(handlers::animal_shelter_services_index))
-        // Egg timer service
         .route("/services/egg-timer", get(handlers::egg_timer_page))
-        .route("/api/timer/start", post(handlers::start_timer))
-        .route("/api/timer/:timer_id/cancel", post(handlers::cancel_timer))
-        .route("/api/timer/:timer_id/status", get(handlers::timer_status))
-        // Death timer service
         .route("/services/death-timer", get(handlers::death_timer_page))
-        // Loan amortization calculator
         .route("/services/loan-calculator", get(handlers::loan_calculator_page))
-        // Solar panel payoff calculator
         .route("/services/solar-payoff", get(handlers::solar_payoff_page))
-        // Linked list learning REPL
         .route("/services/linked-list-learning", get(handlers::linked_list_learning_page))
-        // Bifurcation diagram viewer
         .route("/services/bifurcation-diagram-viewer", get(handlers::bifurcation_diagram_viewer_page))
         .route("/services/riemann-zeta-zeros", get(handlers::riemann_zeta_zeros_page))
         // Mandelbrot bulb atlas: standalone page with its own styling, served as-is
@@ -219,72 +298,26 @@ async fn main() -> anyhow::Result<()> {
         )
         .route("/services/exif-scrubber", get(handlers::exif_scrubber_page))
         .route("/services/minecraft-servers", get(handlers::minecraft_servers_page))
-        .route("/api/mc-status", get(handlers::mc_status_api))
-        // AA full-text search
         .route("/aa", get(handlers::aa_search_page))
-        .route("/api/aa/search", get(handlers::aa_search_query))
-        .route("/api/aa/page", get(handlers::aa_get_page))
-        .route("/api/aa/similar", get(handlers::aa_similar_words))
-        // SAA full-text search
         .route("/saa", get(handlers::saa_search_page))
-        .route("/api/saa/search", get(handlers::saa_search_query))
-        .route("/api/saa/page", get(handlers::saa_get_page))
-        .route("/api/saa/similar", get(handlers::saa_similar_words))
-        // FFmpeg converter service
         .route(
             "/services/ffmpeg-mp4-to-mp3",
             get(handlers::ffmpeg_converter_page),
-        )
-        .route(
-            "/api/convert/mp4-to-mp3",
-            post(handlers::convert_mp4_to_mp3).layer(DefaultBodyLimit::max(100 * 1024 * 1024)), // 100MB limit
-        )
-        .route(
-            "/api/convert/download/:file_id",
-            get(handlers::download_converted_file),
         )
         // Redirect old sub-badge URL to generic endpoint
         .route(
             "/services/twitch-sub-icon-gen",
             get(|| async { Redirect::permanent("/services/twitch-icon-gen-generic") }),
         )
-        // Twitch icon generator service
         .route(
             "/services/twitch-icon-gen-generic",
             get(handlers::twitch_icon_gen_page),
         )
         .route(
-            "/api/twitch-icons/generate",
-            post(handlers::generate_twitch_icons).layer(DefaultBodyLimit::max(500 * 1024 * 1024)), // 500MB limit
-        )
-        .route(
-            "/api/twitch-icons/download/:job_id",
-            get(handlers::download_twitch_icon_pack),
-        )
-        // Twitch emote generator service
-        .route(
             "/services/twitch-emoji-gen",
             get(handlers::twitch_emote_gen_page),
         )
-        .route(
-            "/api/twitch-emotes/generate",
-            post(handlers::generate_twitch_emotes).layer(DefaultBodyLimit::max(50 * 1024 * 1024)), // 50MB limit
-        )
-        .route(
-            "/api/twitch-emotes/download/:job_id",
-            get(handlers::download_twitch_emote_pack),
-        )
-        // Dogbox Lite - temp file sharing (5GB, 1 hour TTL)
         .route("/services/dogbox-lite", get(handlers::dogbox_lite_page))
-        .route(
-            "/api/dogbox-lite/upload",
-            post(handlers::dogbox_lite_upload)
-                .layer(DefaultBodyLimit::max(5 * 1024 * 1024 * 1024)), // 5GB limit
-        )
-        .route(
-            "/api/dogbox-lite/download/:guid",
-            get(handlers::dogbox_lite_download),
-        )
         // Doggypastebin - simple pastebin clone (30 day TTL)
         .route("/services/doggypastebin", get(handlers::doggypastebin_page))
         .route(
@@ -292,38 +325,23 @@ async fn main() -> anyhow::Result<()> {
             get(handlers::doggypastebin_browse),
         )
         .route(
-            "/api/doggypastebin/create",
-            post(handlers::doggypastebin_create),
-        )
-        .route(
             "/services/doggypastebin/:id",
             get(handlers::doggypastebin_view),
         )
-        .route(
-            "/api/doggypastebin/raw/:id",
-            get(handlers::doggypastebin_raw),
-        )
-        // Honeypot endpoint - slow markov babble to trap scrapers
-        .route(
-            "/api/markov-babble/:slug/gen",
-            get(handlers::markov_babble_honeypot),
-        )
-        // Honeypot dashboard + JSON API
-        .route(
-            "/services/honeypot-dummies",
-            get(handlers::honeypot_dummies_dashboard),
-        )
-        .route(
-            "/services/honeypot-dummies-map-timeline",
-            get(handlers::honeypot_map_timeline_dashboard),
-        )
-        .route("/api/honeypot/hits",   get(handlers::honeypot_hits_api))
-        .route("/api/honeypot/config", get(handlers::honeypot_config_api))
+        .merge(limited(write_routes, limiter("write", 20, 600)))
+        .merge(limited(api_routes, limiter("api", 120, 60)))
+        .merge(limited(honeypot_routes, limiter("honeypot", 30, 60)))
+        .merge(limited(honeypot_dashboard_routes, limiter("honeypot-dashboard", 20, 60)))
         // Swagger UI for API documentation
         .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
         // Serve static files (CSS, JS, images)
         .nest_service("/static", ServeDir::new("static"))
         .fallback(handlers::catch_all_honeypot)
+        // Site-wide per-IP ceiling, applied to everything including the fallback.
+        .layer(middleware::from_fn_with_state(
+            limiter("global", 300, 60),
+            rate_limit::rate_limit,
+        ))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http())
         .with_state(state);
@@ -339,7 +357,11 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("Starting server on {}", addr);
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app).await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
 
     Ok(())
 }
@@ -364,4 +386,11 @@ pub struct AppState {
     pub country_cache: CountryCache,
     pub org_cache: OrgCache,
     pub mc_status_cache: mc_status::McStatusCache,
+    /// Caps concurrent ffmpeg / ImageMagick jobs site-wide.
+    pub heavy_jobs: Arc<tokio::sync::Semaphore>,
+    /// Caps concurrent slow-streaming honeypot responses site-wide.
+    pub honeypot_streams: Arc<tokio::sync::Semaphore>,
 }
+
+const MAX_CONCURRENT_HEAVY_JOBS: usize = 4;
+const MAX_CONCURRENT_HONEYPOT_STREAMS: usize = 256;

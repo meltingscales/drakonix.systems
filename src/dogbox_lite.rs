@@ -1,11 +1,21 @@
+use axum::body::Bytes;
+use futures::{Stream, StreamExt};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::fs;
+use tokio::io::AsyncWriteExt;
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
 const TTL_SECS: u64 = 86400; // 24 hours
+/// Total bytes all live uploads may occupy on disk.
+const MAX_TOTAL_BYTES: u64 = 50 * 1024 * 1024 * 1024; // 50 GB
+
+pub enum StoreError {
+    QuotaExceeded,
+    Other(String),
+}
 
 #[derive(Clone)]
 pub struct DogboxLiteManager {
@@ -15,6 +25,7 @@ pub struct DogboxLiteManager {
 
 struct UploadRecord {
     file_path: PathBuf,
+    size: u64,
     original_filename: String,
     content_type: String,
 }
@@ -49,9 +60,9 @@ impl DogboxLiteManager {
                 continue;
             };
 
-            let age_secs = entry
-                .metadata()
-                .ok()
+            let metadata = entry.metadata().ok();
+            let size = metadata.as_ref().map(|m| m.len()).unwrap_or(0);
+            let age_secs = metadata
                 .and_then(|m| m.modified().ok())
                 .and_then(|mtime| now.duration_since(mtime).ok())
                 .map(|d| d.as_secs())
@@ -66,6 +77,7 @@ impl DogboxLiteManager {
                     id,
                     UploadRecord {
                         file_path: path.clone(),
+                        size,
                         original_filename: stem.to_string(),
                         content_type: "application/octet-stream".to_string(),
                     },
@@ -95,25 +107,44 @@ impl DogboxLiteManager {
         Ok(DogboxLiteManager { uploads, upload_dir })
     }
 
-    pub async fn store_file(
+    /// Stream an upload to disk, enforcing the global storage quota as bytes
+    /// arrive. Returns the new upload's id.
+    pub async fn store_stream<S, E>(
         &self,
-        data: Vec<u8>,
+        stream: S,
         original_filename: String,
         content_type: String,
-    ) -> Result<Uuid, String> {
+    ) -> Result<Uuid, StoreError>
+    where
+        S: Stream<Item = Result<Bytes, E>>,
+        E: std::fmt::Display,
+    {
         let id = Uuid::new_v4();
         let file_path = self.upload_dir.join(id.to_string());
 
-        fs::write(&file_path, &data)
-            .await
-            .map_err(|e| format!("Failed to write file: {}", e))?;
+        let result = self.write_stream(stream, &file_path).await;
+        let size = match result {
+            Ok(size) => size,
+            Err(e) => {
+                let _ = fs::remove_file(&file_path).await;
+                return Err(e);
+            }
+        };
 
         {
             let mut uploads = self.uploads.write().await;
+            // Re-check under the write lock: concurrent uploads may have
+            // landed while this one was streaming.
+            if Self::total_bytes(&uploads) + size > MAX_TOTAL_BYTES {
+                drop(uploads);
+                let _ = fs::remove_file(&file_path).await;
+                return Err(StoreError::QuotaExceeded);
+            }
             uploads.insert(
                 id,
                 UploadRecord {
                     file_path: file_path.clone(),
+                    size,
                     original_filename,
                     content_type,
                 },
@@ -132,6 +163,33 @@ impl DogboxLiteManager {
         });
 
         Ok(id)
+    }
+
+    async fn write_stream<S, E>(&self, stream: S, file_path: &PathBuf) -> Result<u64, StoreError>
+    where
+        S: Stream<Item = Result<Bytes, E>>,
+        E: std::fmt::Display,
+    {
+        let other = |e: &dyn std::fmt::Display| StoreError::Other(e.to_string());
+        let budget = MAX_TOTAL_BYTES.saturating_sub(Self::total_bytes(&*self.uploads.read().await));
+
+        let mut file = fs::File::create(file_path).await.map_err(|e| other(&e))?;
+        let mut written: u64 = 0;
+        futures::pin_mut!(stream);
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|e| other(&e))?;
+            written += chunk.len() as u64;
+            if written > budget {
+                return Err(StoreError::QuotaExceeded);
+            }
+            file.write_all(&chunk).await.map_err(|e| other(&e))?;
+        }
+        file.flush().await.map_err(|e| other(&e))?;
+        Ok(written)
+    }
+
+    fn total_bytes(uploads: &HashMap<Uuid, UploadRecord>) -> u64 {
+        uploads.values().map(|r| r.size).sum()
     }
 
     pub async fn get_file(&self, id: &Uuid) -> Option<UploadInfo> {

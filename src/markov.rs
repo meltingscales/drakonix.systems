@@ -28,6 +28,8 @@ pub fn generate_honeypot_urls(count: usize) -> Vec<String> {
 #[derive(Clone)]
 pub struct MarkovGenerator {
     chain: HashMap<String, Vec<String>>,
+    /// Chain keys, precomputed so picking a random word is O(1).
+    keys: Vec<String>,
 }
 
 impl MarkovGenerator {
@@ -79,7 +81,8 @@ impl MarkovGenerator {
             }
         }
 
-        MarkovGenerator { chain }
+        let keys = chain.keys().cloned().collect();
+        MarkovGenerator { chain, keys }
     }
 
     /// Generate a stream of markov babble text with occasional API links to waste threads
@@ -91,11 +94,10 @@ impl MarkovGenerator {
         let mut current = if !seed.is_empty() && self.chain.contains_key(&seed.to_lowercase()) {
             seed.to_lowercase()
         } else {
-            let keys: Vec<_> = self.chain.keys().collect();
-            if keys.is_empty() {
+            if self.keys.is_empty() {
                 return "No corpus available".to_string();
             }
-            keys[rng.gen_range(0..keys.len())].clone()
+            self.keys[rng.gen_range(0..self.keys.len())].clone()
         };
 
         result.push(current.clone());
@@ -109,16 +111,14 @@ impl MarkovGenerator {
                 result.push(api_link);
 
                 // Reset to a random word after the link
-                let keys: Vec<_> = self.chain.keys().collect();
-                current = keys[rng.gen_range(0..keys.len())].clone();
+                current = self.keys[rng.gen_range(0..self.keys.len())].clone();
                 continue;
             }
 
             if let Some(nexts) = self.chain.get(&current) {
                 if nexts.is_empty() {
                     // Dead end, pick random word
-                    let keys: Vec<_> = self.chain.keys().collect();
-                    current = keys[rng.gen_range(0..keys.len())].clone();
+                    current = self.keys[rng.gen_range(0..self.keys.len())].clone();
                 } else {
                     let next = &nexts[rng.gen_range(0..nexts.len())];
                     result.push(next.clone());
@@ -126,8 +126,7 @@ impl MarkovGenerator {
                 }
             } else {
                 // Word not in chain, pick random
-                let keys: Vec<_> = self.chain.keys().collect();
-                current = keys[rng.gen_range(0..keys.len())].clone();
+                current = self.keys[rng.gen_range(0..self.keys.len())].clone();
                 result.push(current.clone());
             }
 
