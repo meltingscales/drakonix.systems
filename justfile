@@ -367,7 +367,7 @@ vikunja-logs:
 
 # Create a Vikunja user (registration is disabled); prompts for password
 vikunja-user-create username email:
-    cd vikunja && docker compose exec vikunja /app/vikunja/vikunja user create -u {{username}} -e {{email}} -p
+    cd vikunja && docker compose exec vikunja /app/vikunja/vikunja user create -u {{username}} -e {{email}}
 
 # Back up db + attachments + .env to vikunja/backups/ (briefly stops the container for a consistent sqlite copy)
 vikunja-backup:
