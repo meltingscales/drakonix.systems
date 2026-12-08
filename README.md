@@ -8,6 +8,7 @@ My personal website
 - [donationaggregator.drakonix.systems](//donationaggregator.drakonix.systems) {[github](https://github.com/meltingscales/CAREShelterDonationDataAggregation)} animal shelter data aggregator
 - [meowderall.drakonix.systems](//meowderall.drakonix.systems) {[github](https://github.com/meltingscales/Meowderall)} cat med tracker
 - [carethermometer.drakonix.systems](//carethermometer.drakonix.systems) {[github](https://github.com/meltingscales/animal-shelter-donation-thermometer)} donation thermometer
+- [carejira.drakonix.systems](//carejira.drakonix.systems) {[vikunja](https://vikunja.io/), config in [`vikunja/`](vikunja/)} task/project tracker
 
 ## Features
 
@@ -184,6 +185,19 @@ sudo just systemd-logs
 # Uninstall a service
 sudo just systemd-uninstall
 ```
+
+### Vikunja (carejira.drakonix.systems)
+
+Self-hosted [Vikunja](https://vikunja.io/) task tracker, run with Docker Compose on the same VM (port 3009, localhost only). Requires Docker with the compose plugin and a DNS A record for `carejira.drakonix.systems`; the existing wildcard cert covers TLS.
+
+```bash
+just vikunja-init                        # data dirs + generated vikunja/.env (JWT secret)
+just vikunja-up
+just vikunja-user-create <user> <email>  # registration is disabled
+just nginx-install
+```
+
+Maintenance: `just vikunja-logs`, `just vikunja-backup`, `just vikunja-upgrade` (backs up first).
 
 ### Environment Variables
 

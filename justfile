@@ -335,6 +335,57 @@ nginx-install:
     sudo nginx -t
     sudo systemctl reload nginx
 
+# Vikunja (carejira.drakonix.systems, Docker Compose, port 3009)
+# ==============================================================
+
+# One-time setup: create data dirs (owned by container uid 1000) and generate .env with a JWT secret
+vikunja-init:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd vikunja
+    mkdir -p data/files data/db
+    sudo chown -R 1000:1000 data
+    if [[ -f .env ]]; then
+        echo "vikunja/.env already exists, leaving it alone."
+    else
+        umask 077
+        echo "VIKUNJA_SERVICE_JWTSECRET=$(openssl rand -hex 32)" > .env
+        echo "Generated vikunja/.env"
+    fi
+
+# Start (or recreate) Vikunja
+vikunja-up:
+    cd vikunja && docker compose up -d
+
+# Stop Vikunja
+vikunja-down:
+    cd vikunja && docker compose down
+
+# Tail Vikunja logs
+vikunja-logs:
+    cd vikunja && docker compose logs -f vikunja
+
+# Create a Vikunja user (registration is disabled); prompts for password
+vikunja-user-create username email:
+    cd vikunja && docker compose exec vikunja /app/vikunja/vikunja user create -u {{username}} -e {{email}} -p
+
+# Back up db + attachments + .env to vikunja/backups/ (briefly stops the container for a consistent sqlite copy)
+vikunja-backup:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd vikunja
+    mkdir -p backups
+    OUT="backups/vikunja-$(date +%F-%H%M%S).tgz"
+    docker compose stop vikunja
+    trap 'docker compose start vikunja' EXIT
+    sudo tar czf "${OUT}" data .env
+    sudo chown "$(id -u):$(id -g)" "${OUT}"
+    echo "Backup written to vikunja/${OUT}"
+
+# Back up, then pull the latest image and recreate (migrations run on start)
+vikunja-upgrade: vikunja-backup
+    cd vikunja && docker compose pull && docker compose up -d
+
 # Nginx Access Logs
 # =================
 
