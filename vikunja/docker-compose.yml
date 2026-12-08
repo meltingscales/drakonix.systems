@@ -1,0 +1,23 @@
+# Vikunja task manager, served at https://carejira.drakonix.systems
+# nginx (nginx/drakonix.systems.conf) proxies to 127.0.0.1:3009.
+# Setup: `just vikunja-init`, then `just vikunja-up`.
+services:
+  vikunja:
+    image: vikunja/vikunja:latest # pin to a release tag once running
+    container_name: vikunja
+    restart: unless-stopped
+    ports:
+      # Bind to localhost only. Docker-published ports bypass ufw/firewalld,
+      # so never change this to "3009:3456".
+      - "127.0.0.1:3009:3456"
+    env_file: .env # holds VIKUNJA_SERVICE_JWTSECRET (gitignored)
+    environment:
+      VIKUNJA_SERVICE_PUBLICURL: "https://carejira.drakonix.systems/"
+      VIKUNJA_SERVICE_ENABLEREGISTRATION: "false"
+      VIKUNJA_SERVICE_TIMEZONE: "America/Chicago"
+      VIKUNJA_DATABASE_TYPE: "sqlite"
+      VIKUNJA_DATABASE_PATH: "/db/vikunja.db"
+      VIKUNJA_FILES_MAXSIZE: "20MB" # keep in sync with nginx client_max_body_size
+    volumes:
+      - ./data/files:/app/vikunja/files
+      - ./data/db:/db

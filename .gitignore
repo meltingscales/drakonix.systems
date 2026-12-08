@@ -27,3 +27,7 @@ temp_dogbox_lite/
 
 # Honeypot json
 honeypot-hits.json
+
+# Vikunja runtime data (sqlite db + attachments)
+vikunja/data/
+vikunja/backups/
