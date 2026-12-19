@@ -124,8 +124,11 @@ U.S. Bank &mdash; Chicago
 
 ### Education
 
-**OFFSEC** &mdash; *August 2026 (planned)*
+**OFFSEC** &mdash; *Target: 2027 (in progress)*
 OSCP+ Certification (Penetration Testing)
+
+**ISC2** &mdash; *Target: 2028*
+CSSLP Certification (Certified Secure Software Lifecycle Professional)
 
 **New York University, New York** &mdash; *October 2021 &ndash; May 2025*
 Master's in Cybersecurity
