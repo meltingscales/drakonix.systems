@@ -8,6 +8,12 @@
             {% block title %}{{ title | default(value="drakonix.systems") }}{%
             endblock %}
         </title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            rel="stylesheet"
+            href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Michroma&family=Silkscreen&display=swap"
+        />
         <link rel="stylesheet" href="/static/css/style.css" />
         <link
             rel="alternate"
@@ -23,8 +29,19 @@
                     href="/"
                     class="logo"
                     aria-label="drakonix.systems - Henry Post"
-                    style="padding-right: 2em"
-                    >/home/henrypost/</a
+                    ><img
+                        class="logo-mark logo-on-dark"
+                        src="/static/brand/iconograph-128.png"
+                        alt=""
+                        width="36"
+                        height="36"
+                    /><img
+                        class="logo-mark logo-on-light"
+                        src="/static/brand/iconograph-inverted-128.png"
+                        alt=""
+                        width="36"
+                        height="36"
+                    /><span>/home/henrypost/</span></a
                 >
                 <button
                     class="hamburger"
@@ -132,10 +149,18 @@
         <main>{% block content %}{% endblock %}</main>
 
         <footer>
-            <p>
-                &copy; 2026 Henry Post/meltingscales.
-                <a href="/rss.xml">RSS Feed</a>
-            </p>
+            <div class="exhibit-bar">
+                <div class="ex-mark">DRAKONIX"</div>
+                <div class="ex-text">
+                    <strong>drakonix.systems</strong>
+                    &copy; 2026 Henry Post/meltingscales.<br />
+                    <a href="/rss.xml">RSS Feed</a>
+                </div>
+                <div class="ex-code" aria-hidden="true"></div>
+                <div class="ex-icon">
+                    <img src="/static/brand/iconograph-128.png" alt="" width="64" height="64" />
+                </div>
+            </div>
         </footer>
 
         {% block scroll_trap %}{% endblock %}
