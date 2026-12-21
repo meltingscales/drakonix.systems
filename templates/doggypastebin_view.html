@@ -33,7 +33,7 @@
     }
 
     .paste-actions a {
-        color: #4a9eff;
+        color: var(--link-underline);
         text-decoration: none;
         font-weight: 600;
     }
@@ -43,21 +43,21 @@
     }
 
     .paste-meta {
-        color: var(--text-secondary, #888);
+        color: var(--text-secondary, var(--text-secondary));
         margin: 0.5rem 0 1.5rem;
         font-size: 0.9rem;
     }
 
     .paste-content {
-        border-radius: 6px;
+        border-radius: 0;
         overflow-x: auto;
     }
 
     .paste-content pre {
         margin: 0;
         padding: 1rem;
-        border-radius: 6px;
-        font-family: monospace;
+        border-radius: 0;
+        font-family: var(--font-mono);
         font-size: 0.9rem;
         line-height: 1.5;
         overflow-x: auto;

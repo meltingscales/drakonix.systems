@@ -1,15 +1,15 @@
 /* ── Theme vars ───────────────────────────────────────────────────────────── */
 :root {
-  --hmt-country-base: var(--bg-tertiary, #2d333b);
-  --hmt-water:        #10151c;
-  --hmt-border:       var(--border-primary, #444c56);
+  --hmt-country-base: var(--bg-tertiary, var(--bg-tertiary));
+  --hmt-water:        var(--bg-primary);
+  --hmt-border:       var(--border-primary, var(--border-primary));
   --hmt-flash:        #ffffff;
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --hmt-country-base: #d0d7de;
-    --hmt-water:        #aac8e8;
-    --hmt-border:       #8c959f;
+    --hmt-country-base: var(--bg-tertiary);
+    --hmt-water:        var(--bg-primary);
+    --hmt-border:       var(--border-primary);
     --hmt-flash:        #ffffff;
   }
 }
@@ -68,7 +68,7 @@ main:has(#hmt-page) {
 .hmt-btn {
   padding: 0.28rem 0.7rem;
   border: 1px solid var(--border-primary);
-  border-radius: 4px;
+  border-radius: 0;
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: 0.82rem;
@@ -77,9 +77,9 @@ main:has(#hmt-page) {
 }
 .hmt-btn:hover { background: var(--bg-hover); }
 .hmt-btn-primary {
-  background: var(--hp-heat-3, #26a641);
-  border-color: var(--hp-heat-3, #26a641);
-  color: #fff;
+  background: var(--hp-heat-3, var(--hp-heat-3));
+  border-color: var(--hp-heat-3, var(--hp-heat-3));
+  color: #050505;
   font-weight: 600;
   min-width: 90px;
 }
@@ -97,9 +97,9 @@ main:has(#hmt-page) {
 }
 .hmt-speed { font-size: 0.78rem; padding: 0.22rem 0.5rem; }
 .hmt-speed-active {
-  background: var(--hp-heat-2, #006d32);
-  border-color: var(--hp-heat-2, #006d32);
-  color: #fff;
+  background: var(--hp-heat-2, var(--hp-heat-2));
+  border-color: var(--hp-heat-2, var(--hp-heat-2));
+  color: #050505;
 }
 
 /* ── Scrubber row ────────────────────────────────────────────────────────── */
@@ -119,14 +119,14 @@ main:has(#hmt-page) {
 #hmt-scrubber {
   flex: 1;
   height: 4px;
-  accent-color: var(--hp-heat-3, #26a641);
+  accent-color: var(--hp-heat-3, var(--hp-heat-3));
   cursor: pointer;
 }
 
 #hmt-current-time {
   font-size: 0.78rem;
-  color: var(--hp-heat-4, #39d353);
-  font-family: monospace;
+  color: var(--hp-heat-4, var(--hp-heat-4));
+  font-family: var(--font-mono);
   text-align: center;
   letter-spacing: 0.03em;
 }
@@ -167,9 +167,9 @@ main:has(#hmt-page) {
   position: absolute;
   pointer-events: none;
   z-index: 100;
-  background: var(--bg-secondary, #1c2128);
-  border: 1px solid var(--border-primary, #444c56);
-  border-radius: 6px;
+  background: var(--bg-secondary, var(--bg-secondary));
+  border: 1px solid var(--border-primary, var(--border-primary));
+  border-radius: 0;
   padding: 0.4rem 0.6rem;
   font-size: 0.82rem;
   min-width: 110px;
@@ -177,7 +177,7 @@ main:has(#hmt-page) {
   line-height: 1.5;
 }
 .hmt-tt-flag { font-size: 1rem; }
-.hmt-tt-count { color: var(--hp-heat-4, #39d353); font-size: 0.78rem; }
+.hmt-tt-count { color: var(--hp-heat-4, var(--hp-heat-4)); font-size: 0.78rem; }
 
 /* ── Data panel ──────────────────────────────────────────────────────────── */
 .hmt-panel {
@@ -231,14 +231,14 @@ main:has(#hmt-page) {
 .hmt-top-track {
   flex: 1;
   height: 10px;
-  background: var(--bg-tertiary, #2d333b);
-  border-radius: 2px;
+  background: var(--bg-tertiary, var(--bg-tertiary));
+  border-radius: 0;
   overflow: hidden;
 }
 .hmt-top-fill {
   height: 100%;
-  background: var(--hp-heat-3, #26a641);
-  border-radius: 2px;
+  background: var(--hp-heat-3, var(--hp-heat-3));
+  border-radius: 0;
   transition: width 0.3s ease;
 }
 .hmt-top-count {

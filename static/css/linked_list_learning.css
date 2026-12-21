@@ -28,7 +28,7 @@
     font-weight: 600;
     color: var(--text-secondary);
     cursor: pointer;
-    border-radius: 4px 4px 0 0;
+    border-radius: 0;
     transition:
         color 0.15s,
         border-color 0.15s;
@@ -38,7 +38,7 @@
 }
 .ll-tab-active {
     color: var(--text-primary);
-    border-bottom-color: #2980b9;
+    border-bottom-color: var(--text-primary);
 }
 
 /* ── Workspace ───────────────────────────────────────────────────────── */
@@ -73,7 +73,7 @@
 /* ── Panels ──────────────────────────────────────────────────────────── */
 .ll-panel {
     border: 1px solid var(--border-primary);
-    border-radius: 6px;
+    border-radius: 0;
     padding: 1rem;
     background: var(--bg-secondary);
 }
@@ -89,11 +89,11 @@
 /* ── Textarea ────────────────────────────────────────────────────────── */
 #ll-input {
     width: 100%;
-    font-family: "Courier New", Courier, monospace;
+    font-family: var(--font-mono);
     font-size: 0.9rem;
     padding: 0.6rem 0.75rem;
     border: 1px solid var(--border-primary);
-    border-radius: 4px;
+    border-radius: 0;
     resize: vertical;
     background: var(--bg-primary);
     color: var(--text-primary);
@@ -114,7 +114,7 @@
 .ll-btn {
     padding: 0.45rem 1rem;
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 0.9rem;
     font-weight: 600;
     cursor: pointer;
@@ -125,11 +125,11 @@
     font-weight: normal;
 }
 .ll-btn-primary {
-    background: #2980b9;
-    color: #fff;
+    background: var(--invert-bg);
+    color: var(--invert-text);
 }
 .ll-btn-primary:hover {
-    background: #1a6a9a;
+    background: var(--bg-tertiary);
 }
 .ll-btn-secondary {
     background: var(--bg-tertiary);
@@ -140,11 +140,11 @@
     background: var(--border-primary);
 }
 .ll-btn-danger {
-    background: #c0392b;
+    background: var(--danger);
     color: #fff;
 }
 .ll-btn-danger:hover {
-    background: #a93226;
+    background: var(--danger);
 }
 
 /* ── Templates ───────────────────────────────────────────────────────── */
@@ -160,7 +160,7 @@
 .ll-template-btn {
     padding: 0.3rem 0.75rem;
     border: 1px solid var(--border-primary);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg-primary);
     color: var(--text-primary);
     font-size: 0.82rem;
@@ -171,9 +171,9 @@
         border-color 0.12s;
 }
 .ll-template-btn:hover {
-    background: #2980b9;
-    border-color: #2980b9;
-    color: #fff;
+    background: var(--invert-bg);
+    border-color: var(--text-primary);
+    color: var(--invert-text);
 }
 
 /* ── Quick Reference ─────────────────────────────────────────────────── */
@@ -206,7 +206,7 @@
 .ll-ref code {
     background: var(--bg-primary);
     border: 1px solid var(--border-primary);
-    border-radius: 3px;
+    border-radius: 0;
     padding: 0.1rem 0.3rem;
     font-size: 0.82rem;
 }
@@ -228,17 +228,17 @@
 
 /* ── SVG element classes ─────────────────────────────────────────────── */
 :root {
-    --ll-node-fill: #dbeeff;
-    --ll-node-stroke: #2980b9;
-    --ll-arrow: #555;
-    --ll-flash-color: #f5c518;
+    --ll-node-fill: var(--bg-secondary);
+    --ll-node-stroke: var(--link-underline);
+    --ll-arrow: var(--text-secondary);
+    --ll-flash-color: var(--signal-yellow);
 }
 @media (prefers-color-scheme: dark) {
     :root {
-        --ll-node-fill: #1a3a5c;
-        --ll-node-stroke: #5dade2;
-        --ll-arrow: #aaa;
-        --ll-flash-color: #d4a017;
+        --ll-node-fill: var(--bg-secondary);
+        --ll-node-stroke: var(--link-underline);
+        --ll-arrow: var(--text-secondary);
+        --ll-flash-color: var(--signal-yellow);
     }
 }
 
@@ -253,7 +253,7 @@
     opacity: 0.4;
 }
 .ll-val-text {
-    font-family: "Courier New", Courier, monospace;
+    font-family: var(--font-mono);
     font-size: 16px;
     font-weight: bold;
     fill: var(--text-primary);
@@ -286,7 +286,7 @@
     stroke-dasharray: 4 3;
 }
 .ll-null-text {
-    font-family: "Courier New", Courier, monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
     font-style: italic;
     fill: var(--text-secondary);
@@ -345,7 +345,7 @@
     user-select: none;
 }
 .ll-node-icon:hover .ll-icon-text {
-    fill: #fff;
+    fill: var(--bg-secondary);
 }
 
 /* ── Node flash animation (new/changed nodes) ────────────────────────── */
@@ -364,7 +364,7 @@
     flex-direction: column;
 }
 .ll-history {
-    font-family: "Courier New", Courier, monospace;
+    font-family: var(--font-mono);
     font-size: 0.82rem;
     flex: 1;
     max-height: 500px;
@@ -372,7 +372,7 @@
     padding: 0.5rem 0.75rem;
     background: var(--bg-primary);
     border: 1px solid var(--border-primary);
-    border-radius: 4px;
+    border-radius: 0;
 }
 .ll-entry {
     margin-bottom: 0.5rem;
@@ -385,23 +385,23 @@
     padding-left: 1rem;
 }
 .ll-op-line {
-    color: #2980b9;
+    color: var(--link-underline);
     padding-left: 1rem;
     font-style: italic;
 }
 .ll-ret-line {
-    color: #27ae60;
+    color: var(--ok);
     padding-left: 1rem;
 }
 .ll-err-line {
-    color: #e74c3c;
+    color: var(--danger);
     padding-left: 1rem;
 }
 @media (prefers-color-scheme: dark) {
     .ll-ret-line {
-        color: #2ecc71;
+        color: var(--ok);
     }
     .ll-op-line {
-        color: #5dade2;
+        color: var(--link-underline);
     }
 }

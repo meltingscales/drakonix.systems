@@ -42,6 +42,9 @@
     --shadow-nav: rgba(0, 0, 0, 0.2);
     --hamburger-bar: #0a0a0a;
     --halftone-opacity: 0.1;
+    --ok: #087a8c;
+    --warn: #8a6d00;
+    --danger: var(--signal-crimson);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -69,6 +72,8 @@
         --shadow-nav: rgba(0, 0, 0, 0.7);
         --hamburger-bar: #f4f4f2;
         --halftone-opacity: 0.06;
+        --ok: var(--signal-cyan);
+        --warn: var(--signal-yellow);
     }
 }
 
@@ -1008,3 +1013,59 @@ footer {
         word-break: break-word;
     }
 }
+
+/* ---------- Tool UI kit ----------
+   Zero-specificity defaults (:where) for controls on tool pages, so any
+   page-local rule still wins. */
+:where(main) :where(button, input[type="submit"], input[type="button"], input[type="reset"]) {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 0.55rem 1rem;
+    border: 1px solid var(--invert-bg);
+    background: var(--invert-bg);
+    color: var(--invert-text);
+    border-radius: 0;
+    cursor: pointer;
+}
+
+:where(main) :where(button, input[type="submit"], input[type="button"]):hover:not(:disabled) {
+    background: var(--signal-yellow);
+    border-color: var(--signal-yellow);
+    color: #050505;
+}
+
+:where(main) :where(button):disabled { opacity: 0.45; cursor: not-allowed; }
+
+:where(main) :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea) {
+    font-family: var(--font-mono);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-primary);
+    border-bottom: 2px solid var(--border-primary);
+    border-radius: 0;
+    padding: 0.45rem 0.6rem;
+}
+
+:where(main) :where(input, select, textarea):focus {
+    outline: none;
+    border-bottom-color: var(--signal-yellow);
+}
+
+:where(main) :where(input[type="checkbox"], input[type="radio"], input[type="range"], progress) {
+    accent-color: var(--text-primary);
+}
+
+:where(main) :where(table) { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+:where(main) :where(th) {
+    font-family: var(--font-mono);
+    font-weight: 400;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+:where(main) :where(fieldset) { border: 1px solid var(--border-primary); padding: 0.75rem 1rem; }
+:where(main) :where(legend) { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 0 0.4rem; }

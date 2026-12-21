@@ -47,7 +47,7 @@
     }
 
     .paste-actions a {
-        color: #4a9eff;
+        color: var(--link-underline);
         text-decoration: none;
         font-weight: 600;
     }
@@ -58,16 +58,16 @@
 
     .warning-msg {
         margin: 1rem 0 1.5rem;
-        color: #dc3545;
-        background: #2a1015;
-        border: 1px solid #dc3545;
-        border-radius: 5px;
+        color: var(--danger);
+        background: color-mix(in srgb, var(--danger) 14%, var(--bg-secondary));
+        border: 1px solid var(--danger);
+        border-radius: 0;
         padding: 0.8rem 1rem;
         font-weight: 600;
     }
 
     .empty-msg {
-        color: var(--text-secondary, #888);
+        color: var(--text-secondary, var(--text-secondary));
     }
 
     .paste-table {
@@ -79,18 +79,18 @@
     .paste-table td {
         text-align: left;
         padding: 0.6rem 0.8rem;
-        border-bottom: 1px solid #444;
+        border-bottom: 1px solid var(--border-primary);
     }
 
     .paste-table th {
-        color: var(--text-secondary, #888);
+        color: var(--text-secondary, var(--text-secondary));
         font-weight: 600;
     }
 
     .paste-table a {
-        color: #4a9eff;
+        color: var(--link-underline);
         text-decoration: none;
-        font-family: monospace;
+        font-family: var(--font-mono);
     }
 
     .paste-table a:hover {

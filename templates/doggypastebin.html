@@ -57,13 +57,13 @@
         min-height: 360px;
         margin-top: 1.5rem;
         padding: 0.9rem;
-        font-family: monospace;
+        font-family: var(--font-mono);
         font-size: 0.95rem;
         line-height: 1.4;
-        border: 1px solid #555;
-        border-radius: 6px;
-        background: #1a1a1a;
-        color: #eee;
+        border: 1px solid var(--border-primary);
+        border-radius: 0;
+        background: var(--bg-secondary);
+        color: var(--text-primary);
         resize: vertical;
         box-sizing: border-box;
     }
@@ -77,10 +77,10 @@
     #language-select {
         padding: 0.6rem 0.8rem;
         font-size: 0.95rem;
-        border: 1px solid #555;
-        border-radius: 5px;
-        background: #1a1a1a;
-        color: #eee;
+        border: 1px solid var(--border-primary);
+        border-radius: 0;
+        background: var(--bg-secondary);
+        color: var(--text-primary);
     }
 
     #paste-btn {
@@ -88,19 +88,20 @@
         font-size: 1rem;
         font-weight: 600;
         border: none;
-        border-radius: 5px;
-        background: #4a9eff;
-        color: #fff;
+        border-radius: 0;
+        background: var(--invert-bg);
+        color: var(--invert-text);
         cursor: pointer;
     }
 
     #paste-btn:hover:not(:disabled) {
-        background: #2277dd;
+        background: var(--invert-bg);
     }
 
     #paste-btn:disabled {
-        background: #666;
-        opacity: 0.5;
+        background: transparent;
+        color: var(--text-muted);
+        border: 1px dashed var(--border-primary);
         cursor: not-allowed;
     }
 
@@ -117,35 +118,35 @@
     #share-link {
         flex: 1;
         padding: 0.5rem 0.75rem;
-        font-family: monospace;
+        font-family: var(--font-mono);
         font-size: 0.95rem;
-        border: 1px solid #555;
-        border-radius: 4px;
-        background: #1a1a1a;
-        color: #eee;
+        border: 1px solid var(--border-primary);
+        border-radius: 0;
+        background: var(--bg-secondary);
+        color: var(--text-primary);
     }
 
     #copy-btn {
         padding: 0.5rem 1rem;
         border: none;
-        border-radius: 4px;
-        background: #555;
-        color: #eee;
+        border-radius: 0;
+        background: var(--border-primary);
+        color: var(--text-primary);
         cursor: pointer;
         font-size: 0.9rem;
     }
 
     #copy-btn:hover {
-        background: #777;
+        background: var(--border-primary);
     }
 
     .error-msg,
     .warning-msg {
         margin-top: 1rem;
-        color: #dc3545;
-        background: #2a1015;
-        border: 1px solid #dc3545;
-        border-radius: 5px;
+        color: var(--danger);
+        background: color-mix(in srgb, var(--danger) 14%, var(--bg-secondary));
+        border: 1px solid var(--danger);
+        border-radius: 0;
         padding: 0.8rem 1rem;
         font-weight: 600;
     }

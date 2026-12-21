@@ -8,45 +8,46 @@
   .exif-page h1 { margin-bottom: 0.25rem; }
   .exif-page p.sub { color: var(--text-secondary); margin-top: 0; }
   .exif-drop {
-    border: 2px dashed var(--border-color, #666);
-    border-radius: 10px;
+    display: block;
+    border: 2px dashed var(--border-color, var(--border-primary));
+    border-radius: 0;
     padding: 2rem;
     text-align: center;
     cursor: pointer;
     margin: 1.5rem 0;
   }
-  .exif-drop:hover { border-color: var(--accent-color, #5ec8ff); }
+  .exif-drop:hover { border-color: var(--accent-color, var(--text-primary)); }
   .exif-drop input { display: none; }
   .exif-list { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1.5rem; }
   .exif-item {
     display: flex;
     align-items: center;
     gap: 1rem;
-    border: 1px solid var(--border-color, #444);
-    border-radius: 8px;
+    border: 1px solid var(--border-color, var(--border-primary));
+    border-radius: 0;
     padding: 0.75rem 1rem;
   }
-  .exif-item img, .exif-item video { width: 64px; height: 64px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
+  .exif-item img, .exif-item video { width: 64px; height: 64px; object-fit: cover; border-radius: 0; flex-shrink: 0; }
   .exif-item .info { flex: 1; min-width: 0; }
   .exif-item .info .name { font-weight: 600; word-break: break-all; }
   .exif-item .info .status { font-size: 0.85rem; color: var(--text-secondary); }
   .exif-item a.dl {
-    background: var(--accent-color, #5ec8ff);
-    color: #05131c;
+    background: var(--invert-bg);
+    color: var(--invert-text);
     font-weight: 600;
     padding: 0.4rem 0.9rem;
-    border-radius: 6px;
+    border-radius: 0;
     text-decoration: none;
     white-space: nowrap;
   }
   .exif-actions { margin-top: 1rem; display: flex; gap: 0.75rem; }
   .exif-actions button {
-    background: var(--accent-color, #5ec8ff);
+    background: var(--invert-bg);
     border: none;
-    color: #05131c;
+    color: var(--invert-text);
     font-weight: 600;
     padding: 0.5rem 1rem;
-    border-radius: 6px;
+    border-radius: 0;
     cursor: pointer;
   }
 </style>
