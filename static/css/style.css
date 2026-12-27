@@ -165,6 +165,24 @@ h4, h5, h6 { font-family: var(--font-mono); font-size: 0.95rem; letter-spacing: 
 
 code, kbd, samp, pre { font-family: var(--font-mono); }
 
+/* ---------- Promo banner ---------- */
+.promo-banner {
+    background: var(--signal-yellow);
+    color: #050505;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    text-align: center;
+    padding: 0.35rem 1rem;
+}
+
+.promo-banner a {
+    color: inherit;
+    text-decoration-color: currentColor;
+    text-decoration-thickness: 1px;
+}
+
+.promo-banner a:hover { text-decoration-thickness: 2px; }
+
 /* ---------- Header / nav ---------- */
 body > header {
     border-bottom: 1px solid var(--border-primary);
