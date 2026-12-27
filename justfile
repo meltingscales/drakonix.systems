@@ -313,6 +313,31 @@ reload:
     systemctl restart ${SERVICE_NAME}
     systemctl status ${SERVICE_NAME}
 
+# Pull, rebuild and restart (run on the VM, from the repo root)
+deploy:
+    git pull --ff-only
+    cargo build --release
+    sudo systemctl restart drakonix-systems
+    just healthcheck
+
+# Deploy from your own machine: runs `just deploy` on the VM over SSH
+deploy-remote:
+    ssh -t drakonix.systems 'cd ~/Git/drakonix.systems && bash -lc "just deploy"'
+
+# Wait up to 15s for the service to answer on port 3000 (restart returns before it binds the port)
+healthcheck:
+    #!/usr/bin/env bash
+    for i in $(seq 1 30); do
+        if curl -fsS -o /dev/null http://127.0.0.1:3000/; then
+            echo "healthy after $((i * 500))ms"
+            exit 0
+        fi
+        sleep 0.5
+    done
+    echo "service did not become healthy within 15s; recent logs:" >&2
+    journalctl -u drakonix-systems -n 30 --no-pager >&2
+    exit 1
+
 # Restart the service
 systemd-restart:
     #!/usr/bin/env bash
