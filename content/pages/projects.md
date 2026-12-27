@@ -360,3 +360,11 @@ MS Entra App that analyzes phishing reports and summarizes. Uses a service accou
 ### BAM Data Analysis
 
 Custom Python code that analyzes spreadsheets to ensure we have full Git repo code scan coverage. Correlates data with a vendor's GraphQL API.
+
+## 2027
+
+### Bayview Secure SDLC 
+
+Coming soon... 
+
+tl;dr guarantee secure code is released above a threshold using enforcement via SAST/SCA/IaC/Secrets/etc code scans
