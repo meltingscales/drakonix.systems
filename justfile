@@ -328,7 +328,7 @@ deploy-remote:
 healthcheck:
     #!/usr/bin/env bash
     for i in $(seq 1 30); do
-        if curl -fsS -o /dev/null http://127.0.0.1:3000/; then
+        if curl -fsS -o /dev/null http://127.0.0.1:3000/ 2>/dev/null; then
             echo "healthy after $((i * 500))ms"
             exit 0
         fi
